@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>BD Voting App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+            background: #f6f6f6;
+        }
+
+        nav {
+            margin-bottom: 25px;
+        }
+
+        nav a {
+            margin-right: 15px;
+            text-decoration: none;
+            font-weight: bold;
+            color: #1f4e79;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background: white;
+        }
+
+        th, td {
+            border: 1px solid #cccccc;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background: #e8eef5;
+        }
+
+        form {
+            background: white;
+            padding: 20px;
+            max-width: 650px;
+            border: 1px solid #cccccc;
+        }
+
+        label {
+            display: block;
+            margin-top: 12px;
+            font-weight: bold;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px;
+            margin-top: 4px;
+        }
+
+        button {
+            margin-top: 18px;
+            padding: 10px 16px;
+            background: #1f4e79;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        .message-success {
+            background: #d9f0d3;
+            padding: 10px;
+            border: 1px solid #8cc084;
+            margin-bottom: 10px;
+        }
+
+        .message-error {
+            background: #ffdede;
+            padding: 10px;
+            border: 1px solid #cc7777;
+            margin-bottom: 10px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border: 1px solid #cccccc;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <a href="{{ url_for('index') }}">Inicio</a>
+        <a href="{{ url_for('processes') }}">Elecciones</a>
+        <a href="{{ url_for('register_voter') }}">Registrar votante</a>
+        <a href="{{ url_for('cast_vote') }}">Emitir voto</a>
+        <a href="{{ url_for('results') }}">Resultados</a>
+        <a href="{{ url_for('audit') }}">Auditoría</a>
+        <a href="{{ url_for('admin') }}">Admin</a>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="message-{{ category }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+</body>
+</html>

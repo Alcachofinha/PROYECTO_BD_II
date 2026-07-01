@@ -1,0 +1,11 @@
+;;; 
+Export: Release 23.26.1.0.0 - Production on Tue Jun 30 14:33:46 2026
+Version 23.26.1.0.0
+
+Copyright (c) 1982, 2026, Oracle and/or its affiliates.  All rights reserved.
+;;; 
+Connected to: Oracle AI Database 26ai Free Release 23.26.1.0.0 - Develop, Learn, and Run for Free
+ORA-39000: bad dump file specification
+ORA-31641: unable to create dump file "/opt/oracle/admin/FREE/dpdump/4A91BC1FD9F60FD4E0636402000A8B43/bd_voting_export.dmp"
+ORA-27038: created file already exists
+Additional information: 1

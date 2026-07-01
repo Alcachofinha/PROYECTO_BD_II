@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Registrar votante</h1>
+
+<form method="post">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}">
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Código de votante</label>
+    <input type="text" name="voter_code" placeholder="Ejemplo: VOT-DEMO-201" required>
+
+    <label>Tipo de documento</label>
+    <input type="text" name="document_type" value="DNI" required>
+
+    <label>Número de documento</label>
+    <input type="text" name="document_number" placeholder="Ejemplo: 900000201" required>
+
+    <label>Nombre completo</label>
+    <input type="text" name="full_name" placeholder="Ejemplo: Demo App Voter" required>
+
+    <label>Correo</label>
+    <input type="email" name="email" placeholder="Ejemplo: demo@app.test">
+
+    <button type="submit">Registrar votante</button>
+</form>
+{% endblock %}

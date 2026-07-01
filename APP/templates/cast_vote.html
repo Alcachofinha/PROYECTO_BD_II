@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Emitir voto</h1>
+
+<form method="get">
+    <label>Seleccione el proceso electoral</label>
+    <select name="process_code" required>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}"
+            {% if selected_process == p.process_code %}selected{% endif %}>
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Cargar alternativas</button>
+</form>
+
+{% if selected_process %}
+<br>
+
+<form method="post">
+    <input type="hidden" name="process_code" value="{{ selected_process }}">
+
+    <label>Código de votante</label>
+    <input type="text" name="voter_code" placeholder="Ingrese su código de votante" required>
+
+    <label>Seleccione su voto</label>
+    <select name="vote_target" required>
+        <option value="">Seleccione una alternativa</option>
+
+        {% for a in alternatives %}
+        <option value="{{ a.target_type }}|{{ a.target_code }}">
+            {{ a.target_label }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <p>
+        <em>
+            Debe seleccionar una sola alternativa. Según el proceso electoral,
+            puede votar por un candidato, por una opción de consulta o emitir voto en blanco.
+        </em>
+    </p>
+
+    <button type="submit">Confirmar voto</button>
+</form>
+{% endif %}
+{% endblock %}

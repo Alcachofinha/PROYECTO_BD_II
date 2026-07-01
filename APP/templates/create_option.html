@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Crear opción de votación</h1>
+
+<form method="post">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}">
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Nombre de la opción</label>
+    <input type="text" name="option_name" placeholder="Ejemplo: Sí, No, Abstención o Voto en blanco" required>
+
+    <label>Descripción</label>
+    <input type="text" name="option_description" placeholder="Ejemplo: Alternativa de votación para consulta o voto en blanco">
+
+    <label>Tipo de opción</label>
+    <select name="is_blank_option" required>
+        <option value="N">Opción normal de consulta</option>
+        <option value="Y">Voto en blanco</option>
+    </select>
+
+    <p>
+        <em>
+            Para elecciones con candidatos solo debe crearse la opción "Voto en blanco".
+            Para consultas electorales pueden crearse opciones como Sí, No o Abstención.
+        </em>
+    </p>
+
+    <button type="submit">Crear opción</button>
+</form>
+{% endblock %}

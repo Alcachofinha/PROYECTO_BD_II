@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Resultados electorales</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th>Proceso electoral</th>
+            <th>Alternativa</th>
+            <th>Total de votos</th>
+            <th>Porcentaje</th>
+            <th>Posición</th>
+            <th>Resultado</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in results %}
+        <tr>
+            <td>{{ r.process_name }}</td>
+            <td>
+                {% if r.alternative_name == 'Blank Vote' %}
+                    Voto en blanco
+                {% elif r.alternative_name == 'Yes' %}
+                    Sí
+                {% elif r.alternative_name == 'No' %}
+                    No
+                {% else %}
+                    {{ r.alternative_name }}
+                {% endif %}
+            </td>
+            <td>{{ r.total_votes }}</td>
+            <td>{{ r.vote_percentage }}%</td>
+            <td>{{ r.result_rank }}</td>
+            <td>
+                {% if r.is_winner == 'Y' %}
+                    Ganador
+                {% else %}
+                    -
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

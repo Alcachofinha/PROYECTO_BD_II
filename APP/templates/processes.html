@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Procesos electorales disponibles</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th>Proceso electoral</th>
+            <th>Estado</th>
+            <th>Fecha de inicio</th>
+            <th>Fecha de cierre</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in processes %}
+        <tr>
+            <td>{{ p.process_name }}</td>
+            <td>
+                {% if p.status == 'OPEN' %}
+                    Abierto
+                {% elif p.status == 'CLOSED' %}
+                    Cerrado
+                {% elif p.status == 'DRAFT' %}
+                    Borrador
+                {% elif p.status == 'CANCELLED' %}
+                    Cancelado
+                {% else %}
+                    {{ p.status }}
+                {% endif %}
+            </td>
+            <td>{{ p.start_timestamp }}</td>
+            <td>{{ p.end_timestamp }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

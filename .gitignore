@@ -1,0 +1,57 @@
+# Credentials
+.env
+.env.local
+*.env
+
+# Keep environment example
+!.env.example
+
+# Oracle Data Pump dump files
+*.dmp
+
+# Logs
+*.tmp
+*.bak
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Flask files
+instance/
+*.sqlite
+*.db
+
+# Node / frontend dependencies, por si luego agregamos algo web
+node_modules/
+dist/
+build/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# IDE / editor files
+.vscode/
+.idea/
+
+# SQL Developer temporary files
+*.log~
+*.sql~
+
+# Compressed files
+*.zip
+*.rar
+*.7z
+
+# Large local exports or backups
+BACKUP/
+backup/
+exports/

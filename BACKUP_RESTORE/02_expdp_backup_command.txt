@@ -1,0 +1,10 @@
+File: BACKUP_RESTORE/02_expdp_backup_command.txt
+
+Run this command in PowerShell or terminal, not in SQL Developer.
+
+docker exec -it oracle_23ai expdp bd_voting/change_me@//localhost:1521/FREEPDB1 schemas=BD_VOTING directory=DATA_PUMP_DIR dumpfile=bd_voting_export.dmp logfile=bd_voting_export.log
+
+Expected result:
+- bd_voting_export.dmp created inside the Oracle Data Pump directory.
+- bd_voting_export.log created inside the Oracle Data Pump directory.
+- Export finished successfully.

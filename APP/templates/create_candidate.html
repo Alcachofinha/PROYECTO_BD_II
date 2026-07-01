@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Crear candidato</h1>
+
+<form method="post">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}">
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Nombre del candidato</label>
+    <input type="text" name="candidate_name" placeholder="Ejemplo: Juan Pérez Torres" required>
+
+    <label>Lista o agrupación</label>
+    <input type="text" name="candidate_list_name" placeholder="Ejemplo: Lista Renovación">
+
+    <label>Resumen del candidato</label>
+    <input type="text" name="profile_summary" placeholder="Ejemplo: Candidato para comité electoral">
+
+    <button type="submit">Crear candidato</button>
+</form>
+{% endblock %}

@@ -1,0 +1,10 @@
+File: BACKUP_RESTORE/04_impdp_restore_command.txt
+
+Run this command in PowerShell or terminal, not in SQL Developer.
+
+docker exec -it oracle_23ai impdp system/change_me@//localhost:1521/FREEPDB1 schemas=BD_VOTING remap_schema=BD_VOTING:BD_VOTING_RESTORE directory=DATA_PUMP_DIR dumpfile=bd_voting_export.dmp logfile=bd_voting_restore.log table_exists_action=replace
+
+Expected result:
+- Objects from BD_VOTING are imported into BD_VOTING_RESTORE.
+- Tables, indexes, sequences, triggers and PL/SQL objects are restored.
+- Restore log is created as bd_voting_restore.log.
