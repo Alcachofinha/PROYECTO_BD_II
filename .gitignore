@@ -4,11 +4,9 @@
 .env
 .env.local
 *.env
-APP/.env
 
 # Keep environment examples
 !.env.example
-!APP/.env.example
 
 
 # =========================
@@ -30,32 +28,6 @@ EXPORT/*.dmp
 *.bak
 *.log~
 *.sql~
-
-
-# =========================
-# Python virtual environments
-# =========================
-.venv/
-venv/
-env/
-APP/.venv/
-
-
-# =========================
-# Python cache
-# =========================
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-
-
-# =========================
-# Flask / local database files
-# =========================
-instance/
-*.sqlite
-*.db
 
 
 # =========================
