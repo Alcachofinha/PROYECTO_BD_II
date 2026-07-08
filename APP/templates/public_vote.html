@@ -5,7 +5,7 @@
 
 <div class="card">
     <p>
-        Para emitir su voto debe encontrarse previamente registrado en el padrón electoral del proceso.
+        Para emitir su voto debe encontrarse previamente registrado en el padrón electoral.
     </p>
 
     <p>
@@ -15,57 +15,16 @@
 
     <p>
         <em>
-            El sistema solo registrará una participación por votante y no mostrará públicamente
-            la alternativa seleccionada.
+            El sistema solo mostrará las votaciones en las que usted está habilitado.
+            La constancia confirma su participación, pero no revela la alternativa seleccionada.
         </em>
     </p>
 </div>
 
-<form method="get">
-    <label>Proceso electoral</label>
-    <select name="process_code" required>
-        <option value="">Seleccione un proceso</option>
-        {% for p in processes %}
-        <option value="{{ p.process_code }}"
-            {% if selected_process == p.process_code %}selected{% endif %}>
-            {{ p.process_name }}
-        </option>
-        {% endfor %}
-    </select>
+{% if step == "identify" %}
 
-    <button type="submit">Continuar</button>
-</form>
-
-{% if process_info %}
-<div class="card">
-    <h2>{{ process_info.process_name }}</h2>
-
-    <p>
-        <strong>Estado del proceso:</strong>
-        {{ process_info.status }}
-    </p>
-
-    <p>
-        <strong>Inicio:</strong>
-        {{ process_info.start_timestamp }}
-    </p>
-
-    <p>
-        <strong>Fin:</strong>
-        {{ process_info.end_timestamp }}
-    </p>
-
-    {% if process_info.social_impact_statement %}
-    <p>
-        <strong>Impacto social:</strong>
-        {{ process_info.social_impact_statement }}
-    </p>
-    {% endif %}
-</div>
-
-{% if alternatives %}
-<form method="post">
-    <input type="hidden" name="process_code" value="{{ selected_process }}">
+<form method="post" action="{{ url_for('public_vote') }}">
+    <input type="hidden" name="action" value="identify">
 
     <label>DNI, código de estudiante, empleado o miembro</label>
     <input
@@ -74,6 +33,78 @@
         placeholder="Ingrese su identificador registrado en el padrón"
         required
     >
+
+    <button type="submit">Consultar votaciones disponibles</button>
+</form>
+
+{% elif step == "select_process" %}
+
+<div class="card">
+    <h2>Votaciones disponibles</h2>
+
+    <p>
+        Se encontraron varias votaciones habilitadas para el identificador:
+        <strong>{{ voter_identifier }}</strong>
+    </p>
+
+    <p>
+        Seleccione el proceso electoral en el que desea participar.
+    </p>
+</div>
+
+<form method="post" action="{{ url_for('public_vote') }}">
+    <input type="hidden" name="action" value="select_process">
+    <input type="hidden" name="voter_identifier" value="{{ voter_identifier }}">
+
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+
+        {% for p in allowed_processes %}
+        <option value="{{ p.process_code }}">
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Continuar</button>
+</form>
+
+{% elif step == "ballot" %}
+
+{% if process_info %}
+<div class="card">
+    <h2>{{ process_info.process_name }}</h2>
+
+    <p>
+        <strong>Votante:</strong>
+        {{ process_info.full_name }}
+    </p>
+
+    <p>
+        <strong>Identificador:</strong>
+        {{ voter_identifier }}
+    </p>
+
+    <p>
+        <strong>Estado del proceso:</strong>
+        {{ process_info.status }}
+    </p>
+
+    {% if process_info.vote_status %}
+    <p>
+        <strong>Estado de participación:</strong>
+        {{ process_info.vote_status }}
+    </p>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if alternatives %}
+<form method="post" action="{{ url_for('public_vote') }}">
+    <input type="hidden" name="action" value="cast_vote">
+    <input type="hidden" name="voter_identifier" value="{{ voter_identifier }}">
+    <input type="hidden" name="process_code" value="{{ selected_process }}">
 
     <label>Elija una alternativa</label>
 
@@ -90,7 +121,7 @@
                 >
                 {{ a.alternative_name }}
 
-                {% if a.alternative_type == 'CANDIDATE' %}
+                {% if a.alternative_type == "CANDIDATE" %}
                     <small>(Candidato)</small>
                 {% else %}
                     <small>(Opción)</small>
@@ -112,17 +143,28 @@
 {% else %}
 <div class="card">
     <h2>Sin alternativas registradas</h2>
+
     <p>
         Este proceso electoral todavía no tiene candidatos u opciones disponibles para votar.
         Consulte con el administrador electoral.
     </p>
 </div>
 {% endif %}
-{% endif %}
 
-{% if vote_receipt %}
+{% elif step == "success" %}
+
 <div class="card">
     <h2>Constancia de participación</h2>
+
+    <p>
+        Su participación fue registrada correctamente.
+    </p>
+
+    {% if vote_receipt %}
+    <p>
+        <strong>Proceso electoral:</strong>
+        {{ vote_receipt.process_name }}
+    </p>
 
     <p>
         <strong>Votante:</strong>
@@ -138,6 +180,7 @@
         <strong>Fecha y hora de registro:</strong>
         {{ vote_receipt.vote_timestamp }}
     </p>
+    {% endif %}
 
     <p>
         <em>
@@ -146,6 +189,9 @@
         </em>
     </p>
 </div>
+
+<a href="{{ url_for('public_vote') }}">Consultar otra votación</a>
+
 {% endif %}
 
 {% endblock %}

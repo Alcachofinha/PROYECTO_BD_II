@@ -209,6 +209,37 @@ def generate_type_code(type_name):
 
     return f"ET-{clean_name}-{suffix}"
 
+
+def generate_voter_code(cur):
+    cur.execute("""
+        SELECT NVL(MAX(voter_id), 0) + 1
+        FROM voter
+    """)
+
+    next_number = cur.fetchone()[0]
+    return f"VOT-{int(next_number):06d}"
+
+
+def generate_suffix():
+    return datetime.now().strftime("%Y%m%d%H%M%S%f")
+
+
+def parse_datetime_value(value):
+    if not value:
+        return None
+
+    return datetime.fromisoformat(value)
+
+
+def get_returning_number(var):
+    value = var.getvalue()
+
+    if isinstance(value, list):
+        return int(value[0])
+
+    return int(value)
+
+
 def admin_required(view_function):
     @wraps(view_function)
     def wrapped_view(*args, **kwargs):
@@ -220,14 +251,6 @@ def admin_required(view_function):
 
     return wrapped_view
 
-def generate_voter_code(cur):
-    cur.execute("""
-        SELECT NVL(MAX(voter_id), 0) + 1
-        FROM voter
-    """)
-
-    next_number = cur.fetchone()[0]
-    return f"VOT-{int(next_number):06d}"
 
 def get_friendly_vote_error(exc):
     error_text = str(exc).upper()
@@ -245,6 +268,140 @@ def get_friendly_vote_error(exc):
         return "No se pudo registrar el voto. Es posible que el identificador no esté habilitado, que el proceso no esté disponible o que ya haya votado."
 
     return "No se pudo registrar el voto en este momento. Consulte con el administrador electoral."
+
+
+def get_public_allowed_processes(cur, voter_identifier):
+    cur.execute("""
+        SELECT
+            ep.process_code,
+            ep.process_name,
+            ep.status,
+            v.voter_code,
+            v.full_name,
+            v.document_type,
+            v.document_number,
+            v.vote_status,
+            v.is_authorized
+        FROM voter v
+        JOIN voter_roll vr
+            ON vr.voter_roll_id = v.voter_roll_id
+        JOIN election_process ep
+            ON ep.election_process_id = vr.election_process_id
+        WHERE UPPER(v.document_number) = UPPER(:voter_identifier)
+          AND v.is_authorized = 'Y'
+          AND ep.status IN (
+              'OPEN',
+              'ACTIVE',
+              'RUNNING',
+              'IN_PROGRESS',
+              'SCHEDULED',
+              'CONFIGURED'
+          )
+        ORDER BY ep.election_process_id DESC
+    """, voter_identifier=voter_identifier)
+
+    return fetch_all_dict(cur)
+
+
+def get_public_voter_for_process(cur, voter_identifier, process_code):
+    cur.execute("""
+        SELECT
+            ep.process_code,
+            ep.process_name,
+            ep.status,
+            v.voter_code,
+            v.full_name,
+            v.document_type,
+            v.document_number,
+            v.vote_status,
+            v.is_authorized
+        FROM voter v
+        JOIN voter_roll vr
+            ON vr.voter_roll_id = v.voter_roll_id
+        JOIN election_process ep
+            ON ep.election_process_id = vr.election_process_id
+        WHERE UPPER(v.document_number) = UPPER(:voter_identifier)
+          AND ep.process_code = :process_code
+          AND v.is_authorized = 'Y'
+          AND ep.status IN (
+              'OPEN',
+              'ACTIVE',
+              'RUNNING',
+              'IN_PROGRESS',
+              'SCHEDULED',
+              'CONFIGURED'
+          )
+    """, {
+        "voter_identifier": voter_identifier,
+        "process_code": process_code,
+    })
+
+    row = cur.fetchone()
+
+    if row is None:
+        return None
+
+    return {
+        "process_code": row[0],
+        "process_name": row[1],
+        "status": row[2],
+        "voter_code": row[3],
+        "full_name": row[4],
+        "document_type": row[5],
+        "document_number": row[6],
+        "vote_status": row[7],
+        "is_authorized": row[8],
+    }
+
+
+def get_public_alternatives_for_process(cur, process_code):
+    alternatives = []
+
+    cur.execute("""
+        SELECT
+            'CANDIDATE' AS alternative_type,
+            c.candidate_code AS alternative_code,
+            c.candidate_name AS alternative_name
+        FROM candidate c
+        JOIN election_process ep
+            ON ep.election_process_id = c.election_process_id
+        WHERE ep.process_code = :process_code
+          AND c.status = 'ACTIVE'
+        ORDER BY c.display_order, c.candidate_name
+    """, process_code=process_code)
+
+    alternatives.extend(fetch_all_dict(cur))
+
+    cur.execute("""
+        SELECT
+            'OPTION' AS alternative_type,
+            vo.option_code AS alternative_code,
+            CASE
+                WHEN UPPER(vo.option_name) = 'BLANK VOTE'
+                    THEN 'Voto en blanco'
+                WHEN UPPER(vo.option_name) = 'YES'
+                    THEN 'Sí'
+                WHEN UPPER(vo.option_name) = 'NO'
+                    THEN 'No'
+                ELSE vo.option_name
+            END AS alternative_name
+        FROM voting_option vo
+        JOIN election_process ep
+            ON ep.election_process_id = vo.election_process_id
+        WHERE ep.process_code = :process_code
+          AND vo.status = 'ACTIVE'
+        ORDER BY vo.display_order, vo.option_name
+    """, process_code=process_code)
+
+    alternatives.extend(fetch_all_dict(cur))
+
+    return alternatives
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
 
 @app.route("/admin-login", methods=["GET", "POST"])
 def admin_login():
@@ -269,13 +426,11 @@ def admin_logout():
     return redirect(url_for("index"))
 
 
-@app.route("/")
-def index():
-    return render_template("index.html")
-
-
 @app.route("/processes")
 def processes():
+    if not session.get("is_admin"):
+        return redirect(url_for("public_vote"))
+
     with get_connection() as conn:
         cur = conn.cursor()
 
@@ -293,544 +448,6 @@ def processes():
         rows = fetch_all_dict(cur)
 
     return render_template("processes.html", processes=rows)
-
-
-@app.route("/register-voter", methods=["GET", "POST"])
-@admin_required
-def register_voter():
-    with get_connection() as conn:
-        cur = conn.cursor()
-
-        if request.method == "POST":
-            process_code = request.form.get("process_code")
-            document_type = request.form.get("document_type")
-            document_number = request.form.get("document_number")
-            full_name = request.form.get("full_name")
-            email = request.form.get("email")
-
-            if not process_code or not document_type or not document_number or not full_name:
-                flash("Debe completar proceso, tipo de identificador, identificador y nombre completo.", "error")
-                return redirect(url_for("register_voter"))
-
-            try:
-                cur.execute("""
-                    SELECT vr.voter_roll_id
-                    FROM voter_roll vr
-                    JOIN election_process ep
-                        ON ep.election_process_id = vr.election_process_id
-                    WHERE ep.process_code = :process_code
-                """, process_code=process_code)
-
-                row = cur.fetchone()
-
-                if row is None:
-                    flash("No existe padrón electoral para el proceso seleccionado.", "error")
-                    return redirect(url_for("register_voter"))
-
-                voter_roll_id = row[0]
-
-                cur.execute("""
-                    SELECT COUNT(*)
-                    FROM voter
-                    WHERE voter_roll_id = :voter_roll_id
-                      AND document_type = :document_type
-                      AND document_number = :document_number
-                """, {
-                    "voter_roll_id": voter_roll_id,
-                    "document_type": document_type,
-                    "document_number": document_number,
-                })
-
-                already_exists = cur.fetchone()[0]
-
-                if already_exists > 0:
-                    flash("Este identificador ya existe en el padrón del proceso seleccionado.", "error")
-                    return redirect(url_for("register_voter"))
-
-                voter_code = generate_voter_code(cur)
-
-                cur.execute("""
-                    INSERT INTO voter (
-                        voter_roll_id,
-                        voter_code,
-                        document_type,
-                        document_number,
-                        full_name,
-                        email,
-                        authentication_method,
-                        is_authorized,
-                        vote_status
-                    ) VALUES (
-                        :voter_roll_id,
-                        :voter_code,
-                        :document_type,
-                        :document_number,
-                        :full_name,
-                        :email,
-                        'DOCUMENT',
-                        'Y',
-                        'PENDING'
-                    )
-                """, {
-                    "voter_roll_id": voter_roll_id,
-                    "voter_code": voter_code,
-                    "document_type": document_type,
-                    "document_number": document_number,
-                    "full_name": full_name,
-                    "email": email,
-                })
-
-                conn.commit()
-                flash(f"Votante agregado al padrón correctamente. Código interno generado: {voter_code}", "success")
-                return redirect(url_for("register_voter"))
-
-            except oracledb.DatabaseError as exc:
-                conn.rollback()
-                flash(f"Error al agregar votante al padrón: {exc}", "error")
-                return redirect(url_for("register_voter"))
-
-        cur.execute("""
-            SELECT process_code, process_name
-            FROM election_process
-            ORDER BY election_process_id DESC
-        """)
-
-        process_rows = fetch_all_dict(cur)
-
-    return render_template("register_voter.html", processes=process_rows)
-
-@app.route("/cast-vote", methods=["GET", "POST"])
-@admin_required
-def cast_vote():
-    selected_process = request.args.get("process_code")
-
-    with get_connection() as conn:
-        cur = conn.cursor()
-
-        if request.method == "POST":
-            process_code = request.form.get("process_code")
-            voter_code = request.form.get("voter_code")
-            vote_target = request.form.get("vote_target")
-
-            candidate_code = None
-            option_code = None
-
-            if not vote_target:
-                flash("Debe seleccionar una alternativa de voto.", "error")
-                return redirect(url_for("cast_vote", process_code=process_code))
-
-            try:
-                target_type, target_code = vote_target.split("|", 1)
-            except ValueError:
-                flash("Alternativa de voto inválida.", "error")
-                return redirect(url_for("cast_vote", process_code=process_code))
-
-            if target_type == "C":
-                candidate_code = target_code
-            elif target_type == "O":
-                option_code = target_code
-            else:
-                flash("Alternativa de voto inválida.", "error")
-                return redirect(url_for("cast_vote", process_code=process_code))
-
-            try:
-                cur.execute("""
-                    BEGIN
-                        pkg_vote_processing.cast_electronic_vote(
-                            p_process_code   => :process_code,
-                            p_voter_code     => :voter_code,
-                            p_candidate_code => :candidate_code,
-                            p_option_code    => :option_code
-                        );
-                    END;
-                """, {
-                    "process_code": process_code,
-                    "voter_code": voter_code,
-                    "candidate_code": candidate_code,
-                    "option_code": option_code,
-                })
-
-                conn.commit()
-                flash("Voto registrado correctamente.", "success")
-                return redirect(url_for("cast_vote", process_code=process_code))
-
-            except oracledb.DatabaseError as exc:
-                conn.rollback()
-                flash(f"Error al emitir voto: {exc}", "error")
-                return redirect(url_for("cast_vote", process_code=process_code))
-
-        cur.execute("""
-            SELECT process_code, process_name
-            FROM election_process
-            ORDER BY election_process_id
-        """)
-
-        processes = fetch_all_dict(cur)
-        alternatives = []
-
-        if selected_process:
-            cur.execute("""
-                SELECT
-                    'C' AS target_type,
-                    c.candidate_code AS target_code,
-                    c.candidate_name AS target_label
-                FROM candidate c
-                JOIN election_process ep
-                    ON ep.election_process_id = c.election_process_id
-                WHERE ep.process_code = :process_code
-                  AND c.status = 'ACTIVE'
-                ORDER BY c.display_order, c.candidate_name
-            """, process_code=selected_process)
-
-            alternatives.extend(fetch_all_dict(cur))
-
-            cur.execute("""
-                SELECT
-                    'O' AS target_type,
-                    vo.option_code AS target_code,
-                    CASE
-                        WHEN UPPER(vo.option_name) = 'BLANK VOTE'
-                            THEN 'Voto en blanco'
-                        WHEN UPPER(vo.option_name) = 'YES'
-                            THEN 'Sí'
-                        WHEN UPPER(vo.option_name) = 'NO'
-                            THEN 'No'
-                        ELSE vo.option_name
-                    END AS target_label
-                FROM voting_option vo
-                JOIN election_process ep
-                    ON ep.election_process_id = vo.election_process_id
-                WHERE ep.process_code = :process_code
-                  AND vo.status = 'ACTIVE'
-                ORDER BY vo.display_order, vo.option_name
-            """, process_code=selected_process)
-
-            alternatives.extend(fetch_all_dict(cur))
-
-    return render_template(
-        "cast_vote.html",
-        processes=processes,
-        selected_process=selected_process,
-        alternatives=alternatives,
-    )
-
-@app.route("/vote", methods=["GET", "POST"])
-def public_vote():
-    selected_process = request.values.get("process_code")
-    process_info = None
-    alternatives = []
-    vote_receipt = None
-
-    with get_connection() as conn:
-        cur = conn.cursor()
-
-        cur.execute("""
-            SELECT
-                process_code,
-                process_name
-            FROM election_process
-            ORDER BY election_process_id DESC
-        """)
-        processes = fetch_all_dict(cur)
-
-        if selected_process:
-            cur.execute("""
-                SELECT
-                    process_code,
-                    process_name,
-                    status,
-                    start_timestamp,
-                    end_timestamp,
-                    social_impact_statement
-                FROM election_process
-                WHERE process_code = :process_code
-            """, process_code=selected_process)
-
-            row = cur.fetchone()
-
-            if row:
-                process_info = {
-                    "process_code": row[0],
-                    "process_name": row[1],
-                    "status": row[2],
-                    "start_timestamp": row[3],
-                    "end_timestamp": row[4],
-                    "social_impact_statement": row[5],
-                }
-
-                cur.execute("""
-                    SELECT
-                        'CANDIDATE' AS alternative_type,
-                        candidate_code AS alternative_code,
-                        candidate_name AS alternative_name
-                    FROM candidate c
-                    JOIN election_process ep
-                        ON ep.election_process_id = c.election_process_id
-                    WHERE ep.process_code = :process_code
-
-                    UNION ALL
-
-                    SELECT
-                        'OPTION' AS alternative_type,
-                        option_code AS alternative_code,
-                        option_name AS alternative_name
-                    FROM voting_option vo
-                    JOIN election_process ep
-                        ON ep.election_process_id = vo.election_process_id
-                    WHERE ep.process_code = :process_code
-
-                    ORDER BY alternative_name
-                """, process_code=selected_process)
-
-                alternatives = fetch_all_dict(cur)
-
-        if request.method == "POST":
-            process_code = request.form.get("process_code")
-            voter_identifier = (request.form.get("voter_identifier") or "").strip()
-            selected_alternative = request.form.get("selected_alternative")
-
-            if not process_code:
-                flash("Debe seleccionar un proceso electoral.", "error")
-                return redirect(url_for("public_vote"))
-
-            if not voter_identifier:
-                flash("Ingrese su DNI, código de estudiante, empleado o miembro registrado en el padrón.", "error")
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            if not selected_alternative:
-                flash("Debe elegir una alternativa antes de registrar su voto.", "error")
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            try:
-                alternative_type, alternative_code = selected_alternative.split("|", 1)
-            except ValueError:
-                flash("La alternativa seleccionada no es válida.", "error")
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            candidate_code = None
-            option_code = None
-
-            if alternative_type == "CANDIDATE":
-                candidate_code = alternative_code
-            elif alternative_type == "OPTION":
-                option_code = alternative_code
-            else:
-                flash("La alternativa seleccionada no es válida.", "error")
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            cur.execute("""
-                SELECT
-                    v.voter_code,
-                    v.full_name,
-                    v.is_authorized,
-                    v.vote_status
-                FROM voter v
-                JOIN voter_roll vr
-                    ON vr.voter_roll_id = v.voter_roll_id
-                JOIN election_process ep
-                    ON ep.election_process_id = vr.election_process_id
-                WHERE ep.process_code = :process_code
-                  AND UPPER(v.document_number) = UPPER(:voter_identifier)
-            """, {
-                "process_code": process_code,
-                "voter_identifier": voter_identifier,
-            })
-
-            voter_row = cur.fetchone()
-
-            if voter_row is None:
-                flash(
-                    "Su identificador no se encuentra registrado en el padrón de este proceso electoral. Consulte con el administrador electoral.",
-                    "error"
-                )
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            voter_code = voter_row[0]
-            voter_full_name = voter_row[1]
-            is_authorized = voter_row[2]
-            vote_status = voter_row[3]
-
-            if is_authorized != "Y":
-                flash(
-                    "Su identificador existe en el padrón, pero no está autorizado para votar en este proceso.",
-                    "error"
-                )
-                return redirect(url_for("public_vote", process_code=process_code))
-
-            if vote_status == "VOTED":
-                flash(
-                    "Su participación ya figura como registrada. Puede confirmarlo en la opción Verificar participación.",
-                    "error"
-                )
-                return redirect(url_for("verify_participation"))
-
-            try:
-                cur.execute("""
-                    BEGIN
-                        pkg_vote_processing.cast_electronic_vote(
-                            p_process_code => :process_code,
-                            p_voter_code => :voter_code,
-                            p_candidate_code => :candidate_code,
-                            p_option_code => :option_code
-                        );
-                    END;
-                """, {
-                    "process_code": process_code,
-                    "voter_code": voter_code,
-                    "candidate_code": candidate_code,
-                    "option_code": option_code,
-                })
-
-                conn.commit()
-
-                cur.execute("""
-                    SELECT
-                        ev.vote_receipt_code,
-                        ev.vote_timestamp
-                    FROM electronic_vote ev
-                    JOIN election_process ep
-                        ON ep.election_process_id = ev.election_process_id
-                    JOIN voter v
-                        ON v.voter_id = ev.voter_id
-                    WHERE ep.process_code = :process_code
-                      AND v.voter_code = :voter_code
-                    ORDER BY ev.electronic_vote_id DESC
-                    FETCH FIRST 1 ROWS ONLY
-                """, {
-                    "process_code": process_code,
-                    "voter_code": voter_code,
-                })
-
-                receipt_row = cur.fetchone()
-
-                if receipt_row:
-                    vote_receipt = {
-                        "receipt_code": receipt_row[0],
-                        "vote_timestamp": receipt_row[1],
-                        "voter_full_name": voter_full_name,
-                    }
-
-                flash("Su voto fue registrado correctamente.", "success")
-
-            except oracledb.DatabaseError as exc:
-                conn.rollback()
-                flash(get_friendly_vote_error(exc), "error")
-                return redirect(url_for("public_vote", process_code=process_code))
-
-    return render_template(
-        "public_vote.html",
-        processes=processes,
-        selected_process=selected_process,
-        process_info=process_info,
-        alternatives=alternatives,
-        vote_receipt=vote_receipt,
-    )
-
-@app.route("/results")
-def results():
-    selected_process = request.args.get("process_code")
-    results_data = []
-    process_summary = None
-
-    with get_connection() as conn:
-        cur = conn.cursor()
-
-        cur.execute("""
-            SELECT
-                ep.process_code,
-                ep.process_name,
-                COUNT(ev.electronic_vote_id) AS total_votes
-            FROM election_process ep
-            LEFT JOIN electronic_vote ev
-                ON ev.election_process_id = ep.election_process_id
-            GROUP BY
-                ep.process_code,
-                ep.process_name,
-                ep.election_process_id
-            ORDER BY ep.election_process_id DESC
-        """)
-        processes = fetch_all_dict(cur)
-
-        if selected_process:
-            cur.execute("""
-                SELECT
-                    ep.process_name,
-                    COUNT(DISTINCT v.voter_id) AS total_registered_voters,
-                    COUNT(DISTINCT ev.electronic_vote_id) AS total_votes_cast
-                FROM election_process ep
-                LEFT JOIN voter_roll vr
-                    ON vr.election_process_id = ep.election_process_id
-                LEFT JOIN voter v
-                    ON v.voter_roll_id = vr.voter_roll_id
-                LEFT JOIN electronic_vote ev
-                    ON ev.election_process_id = ep.election_process_id
-                WHERE ep.process_code = :process_code
-                GROUP BY ep.process_name
-            """, process_code=selected_process)
-
-            row = cur.fetchone()
-
-            if row:
-                process_summary = {
-                    "process_name": row[0],
-                    "total_registered_voters": row[1],
-                    "total_votes_cast": row[2],
-                }
-
-            cur.execute("""
-                SELECT
-                    NVL(c.candidate_name, vo.option_name) AS alternative_name,
-                    er.total_votes,
-                    er.vote_percentage,
-                    er.result_rank,
-                    er.is_winner
-                FROM election_result er
-                JOIN election_process ep
-                    ON ep.election_process_id = er.election_process_id
-                LEFT JOIN candidate c
-                    ON c.candidate_id = er.candidate_id
-                LEFT JOIN voting_option vo
-                    ON vo.voting_option_id = er.voting_option_id
-                WHERE ep.process_code = :process_code
-                ORDER BY
-                    er.result_rank,
-                    alternative_name
-            """, process_code=selected_process)
-
-            results_data = fetch_all_dict(cur)
-
-    return render_template(
-        "results.html",
-        processes=processes,
-        selected_process=selected_process,
-        process_summary=process_summary,
-        results=results_data,
-    )
-
-
-@app.route("/audit")
-@admin_required
-def audit():
-    with get_connection() as conn:
-        cur = conn.cursor()
-
-        cur.execute("""
-            SELECT
-                audit_record_id,
-                affected_table_name,
-                affected_record_id,
-                operation_type,
-                operation_timestamp,
-                old_value,
-                new_value
-            FROM audit_record
-            ORDER BY audit_record_id DESC
-            FETCH FIRST 20 ROWS ONLY
-        """)
-
-        rows = fetch_all_dict(cur)
-
-    return render_template("audit.html", audit_rows=rows)
 
 
 @app.route("/admin")
@@ -890,15 +507,6 @@ def register_client():
                 ORDER BY organization_type
             """)
             organization_type_values = [row[0] for row in cur.fetchall()]
-
-        if not status_values and "status" in client_columns:
-            cur.execute("""
-                SELECT DISTINCT status
-                FROM client_organization
-                WHERE status IS NOT NULL
-                ORDER BY status
-            """)
-            status_values = [row[0] for row in cur.fetchall()]
 
         if request.method == "POST":
             legal_name = request.form.get("legal_name")
@@ -1065,14 +673,6 @@ def create_election_type():
                     flash("La tabla ELECTION_TYPE no tiene la columna TYPE_NAME esperada.", "error")
                     return redirect(url_for("create_election_type"))
 
-                if "voting_modality" in election_type_columns and "voting_modality" not in insert_columns:
-                    flash("La modalidad de votación es obligatoria.", "error")
-                    return redirect(url_for("create_election_type"))
-
-                if "allow_blank_vote" in election_type_columns and "allow_blank_vote" not in insert_columns:
-                    flash("Debe indicar si el tipo de elección permite voto en blanco.", "error")
-                    return redirect(url_for("create_election_type"))
-
                 column_sql = ", ".join(insert_columns)
                 bind_sql = ", ".join([":" + column for column in insert_columns])
 
@@ -1089,8 +689,7 @@ def create_election_type():
                 return redirect(url_for("create_election_type"))
 
             except ValueError:
-                conn.rollback()
-                flash("La cantidad máxima de opciones debe ser numérica.", "error")
+                flash("La cantidad máxima de alternativas debe ser un número válido.", "error")
                 return redirect(url_for("create_election_type"))
 
             except oracledb.DatabaseError as exc:
@@ -1098,23 +697,8 @@ def create_election_type():
                 flash(f"Error al crear tipo de elección: {exc}", "error")
                 return redirect(url_for("create_election_type"))
 
-        cur.execute("""
-            SELECT
-                type_code,
-                type_name,
-                voting_modality,
-                max_choices_per_vote,
-                allow_blank_vote,
-                is_active
-            FROM election_type
-            ORDER BY election_type_id DESC
-        """)
-
-        election_types = fetch_all_dict(cur)
-
     return render_template(
         "create_election_type.html",
-        election_types=election_types,
         voting_modality_values=voting_modality_values,
         has_voting_modality=("voting_modality" in election_type_columns),
     )
@@ -1133,25 +717,17 @@ def create_process():
             start_timestamp_text = request.form.get("start_timestamp")
             end_timestamp_text = request.form.get("end_timestamp")
             estimated_voter_count_text = request.form.get("estimated_voter_count")
-            process_status = request.form.get("process_status")
             social_impact_statement = request.form.get("social_impact_statement")
+            process_status = request.form.get("process_status")
 
-            if not client_organization_id or not election_type_id:
-                flash("Debe seleccionar organización cliente y tipo de elección.", "error")
-                return redirect(url_for("create_process"))
-
-            if not process_name or not start_timestamp_text or not end_timestamp_text:
-                flash("Debe completar los datos obligatorios del proceso electoral.", "error")
+            if not client_organization_id or not election_type_id or not process_name:
+                flash("Debe seleccionar organización, tipo de elección y nombre del proceso.", "error")
                 return redirect(url_for("create_process"))
 
             try:
-                start_timestamp = datetime.fromisoformat(start_timestamp_text)
-                end_timestamp = datetime.fromisoformat(end_timestamp_text)
+                start_timestamp = parse_datetime_value(start_timestamp_text)
+                end_timestamp = parse_datetime_value(end_timestamp_text)
                 estimated_voter_count = int(estimated_voter_count_text or 0)
-
-                if start_timestamp >= end_timestamp:
-                    flash("La fecha de inicio debe ser menor que la fecha de cierre.", "error")
-                    return redirect(url_for("create_process"))
 
                 process_status_values = get_constraint_values(cur, "CK_ELECTION_PROCESS_STATUS")
                 request_status_values = get_constraint_values(cur, "CK_ELECTION_REQUEST_STATUS")
@@ -1160,10 +736,10 @@ def create_process():
                 valid_process_status = choose_status(
                     process_status_values,
                     PROCESS_STATUS_PRIORITY,
-                    fallback=process_status
+                    fallback=process_status or "OPEN"
                 )
 
-                if process_status in process_status_values:
+                if process_status and process_status in process_status_values:
                     valid_process_status = process_status
 
                 request_status = choose_status(
@@ -1175,23 +751,10 @@ def create_process():
                 roll_status = choose_status(
                     roll_status_values,
                     ROLL_STATUS_PRIORITY,
-                    fallback=None
+                    fallback="ACTIVE"
                 )
 
-                if valid_process_status is None:
-                    flash("No se pudo determinar un estado válido para el proceso electoral.", "error")
-                    return redirect(url_for("create_process"))
-
-                if request_status is None:
-                    flash("No se pudo determinar un estado válido para la solicitud electoral.", "error")
-                    return redirect(url_for("create_process"))
-
-                if roll_status is None:
-                    flash("No se pudo determinar un estado válido para el padrón electoral.", "error")
-                    return redirect(url_for("create_process"))
-
-                generated_suffix = datetime.now().strftime("%Y%m%d%H%M%S%f")
-
+                generated_suffix = generate_suffix()
                 request_code = "REQ-APP-" + generated_suffix
                 process_code = "PROC-APP-" + generated_suffix
                 roll_code = "ROLL-APP-" + generated_suffix
@@ -1234,7 +797,7 @@ def create_process():
                     "election_request_id": election_request_id_var,
                 })
 
-                election_request_id = int(election_request_id_var.getvalue()[0])
+                election_request_id = get_returning_number(election_request_id_var)
 
                 cur.execute("""
                     INSERT INTO election_process (
@@ -1272,7 +835,7 @@ def create_process():
                     "election_process_id": election_process_id_var,
                 })
 
-                election_process_id = int(election_process_id_var.getvalue()[0])
+                election_process_id = get_returning_number(election_process_id_var)
 
                 cur.execute("""
                     INSERT INTO voter_roll (
@@ -1361,6 +924,10 @@ def create_candidate():
             candidate_list_name = request.form.get("candidate_list_name")
             profile_summary = request.form.get("profile_summary")
 
+            if not process_code or not candidate_name:
+                flash("Debe seleccionar un proceso e ingresar el nombre del candidato.", "error")
+                return redirect(url_for("create_candidate"))
+
             try:
                 cur.execute("""
                     SELECT election_process_id
@@ -1383,8 +950,7 @@ def create_candidate():
                 """, election_process_id=election_process_id)
 
                 display_order = cur.fetchone()[0]
-
-                candidate_code = "CAND-APP-" + datetime.now().strftime("%Y%m%d%H%M%S%f")
+                candidate_code = "CAND-APP-" + generate_suffix()
 
                 cur.execute("""
                     INSERT INTO candidate (
@@ -1447,6 +1013,10 @@ def create_option():
             option_description = request.form.get("option_description")
             is_blank_option = request.form.get("is_blank_option", "N")
 
+            if not process_code or not option_name:
+                flash("Debe seleccionar un proceso e ingresar el nombre de la opción.", "error")
+                return redirect(url_for("create_option"))
+
             try:
                 cur.execute("""
                     SELECT election_process_id
@@ -1469,8 +1039,7 @@ def create_option():
                 """, election_process_id=election_process_id)
 
                 display_order = cur.fetchone()[0]
-
-                option_code = "OPT-APP-" + datetime.now().strftime("%Y%m%d%H%M%S%f")
+                option_code = "OPT-APP-" + generate_suffix()
 
                 cur.execute("""
                     INSERT INTO voting_option (
@@ -1520,6 +1089,580 @@ def create_option():
 
     return render_template("create_option.html", processes=processes)
 
+
+@app.route("/admin/register-voter", methods=["GET", "POST"])
+@app.route("/register-voter", methods=["GET", "POST"])
+@admin_required
+def register_voter():
+    with get_connection() as conn:
+        cur = conn.cursor()
+
+        if request.method == "POST":
+            process_code = request.form.get("process_code")
+            document_type = request.form.get("document_type")
+            document_number = request.form.get("document_number")
+            full_name = request.form.get("full_name")
+            email = request.form.get("email")
+
+            if not process_code or not document_type or not document_number or not full_name:
+                flash("Debe completar proceso, tipo de identificador, identificador y nombre completo.", "error")
+                return redirect(url_for("register_voter"))
+
+            try:
+                cur.execute("""
+                    SELECT vr.voter_roll_id
+                    FROM voter_roll vr
+                    JOIN election_process ep
+                        ON ep.election_process_id = vr.election_process_id
+                    WHERE ep.process_code = :process_code
+                """, process_code=process_code)
+
+                row = cur.fetchone()
+
+                if row is None:
+                    flash("No existe padrón electoral para el proceso seleccionado.", "error")
+                    return redirect(url_for("register_voter"))
+
+                voter_roll_id = row[0]
+
+                cur.execute("""
+                    SELECT COUNT(*)
+                    FROM voter
+                    WHERE voter_roll_id = :voter_roll_id
+                      AND document_type = :document_type
+                      AND document_number = :document_number
+                """, {
+                    "voter_roll_id": voter_roll_id,
+                    "document_type": document_type,
+                    "document_number": document_number,
+                })
+
+                already_exists = cur.fetchone()[0]
+
+                if already_exists > 0:
+                    flash("Este identificador ya existe en el padrón del proceso seleccionado.", "error")
+                    return redirect(url_for("register_voter"))
+
+                voter_code = generate_voter_code(cur)
+
+                cur.execute("""
+                    INSERT INTO voter (
+                        voter_roll_id,
+                        voter_code,
+                        document_type,
+                        document_number,
+                        full_name,
+                        email,
+                        authentication_method,
+                        is_authorized,
+                        vote_status
+                    ) VALUES (
+                        :voter_roll_id,
+                        :voter_code,
+                        :document_type,
+                        :document_number,
+                        :full_name,
+                        :email,
+                        'DOCUMENT',
+                        'Y',
+                        'PENDING'
+                    )
+                """, {
+                    "voter_roll_id": voter_roll_id,
+                    "voter_code": voter_code,
+                    "document_type": document_type,
+                    "document_number": document_number,
+                    "full_name": full_name,
+                    "email": email,
+                })
+
+                conn.commit()
+                flash(f"Votante agregado al padrón correctamente. Código interno generado: {voter_code}", "success")
+                return redirect(url_for("register_voter"))
+
+            except oracledb.DatabaseError as exc:
+                conn.rollback()
+                flash(f"Error al agregar votante al padrón: {exc}", "error")
+                return redirect(url_for("register_voter"))
+
+        cur.execute("""
+            SELECT process_code, process_name
+            FROM election_process
+            ORDER BY election_process_id DESC
+        """)
+
+        process_rows = fetch_all_dict(cur)
+
+    return render_template("register_voter.html", processes=process_rows)
+
+
+@app.route("/cast-vote", methods=["GET", "POST"])
+@admin_required
+def cast_vote():
+    selected_process = request.args.get("process_code")
+
+    with get_connection() as conn:
+        cur = conn.cursor()
+
+        if request.method == "POST":
+            process_code = request.form.get("process_code")
+            voter_code = request.form.get("voter_code")
+            vote_target = request.form.get("vote_target")
+
+            candidate_code = None
+            option_code = None
+
+            if not vote_target:
+                flash("Debe seleccionar una alternativa de voto.", "error")
+                return redirect(url_for("cast_vote", process_code=process_code))
+
+            try:
+                target_type, target_code = vote_target.split("|", 1)
+            except ValueError:
+                flash("Alternativa de voto inválida.", "error")
+                return redirect(url_for("cast_vote", process_code=process_code))
+
+            if target_type == "C":
+                candidate_code = target_code
+            elif target_type == "O":
+                option_code = target_code
+            else:
+                flash("Alternativa de voto inválida.", "error")
+                return redirect(url_for("cast_vote", process_code=process_code))
+
+            try:
+                cur.execute("""
+                    BEGIN
+                        pkg_vote_processing.cast_electronic_vote(
+                            p_process_code   => :process_code,
+                            p_voter_code     => :voter_code,
+                            p_candidate_code => :candidate_code,
+                            p_option_code    => :option_code
+                        );
+                    END;
+                """, {
+                    "process_code": process_code,
+                    "voter_code": voter_code,
+                    "candidate_code": candidate_code,
+                    "option_code": option_code,
+                })
+
+                conn.commit()
+                flash("Voto registrado correctamente.", "success")
+                return redirect(url_for("cast_vote", process_code=process_code))
+
+            except oracledb.DatabaseError as exc:
+                conn.rollback()
+                flash(f"Error al emitir voto: {exc}", "error")
+                return redirect(url_for("cast_vote", process_code=process_code))
+
+        cur.execute("""
+            SELECT process_code, process_name
+            FROM election_process
+            ORDER BY election_process_id
+        """)
+
+        processes = fetch_all_dict(cur)
+        alternatives = []
+
+        if selected_process:
+            cur.execute("""
+                SELECT
+                    'C' AS target_type,
+                    c.candidate_code AS target_code,
+                    c.candidate_name AS target_label
+                FROM candidate c
+                JOIN election_process ep
+                    ON ep.election_process_id = c.election_process_id
+                WHERE ep.process_code = :process_code
+                  AND c.status = 'ACTIVE'
+                ORDER BY c.display_order, c.candidate_name
+            """, process_code=selected_process)
+
+            alternatives.extend(fetch_all_dict(cur))
+
+            cur.execute("""
+                SELECT
+                    'O' AS target_type,
+                    vo.option_code AS target_code,
+                    CASE
+                        WHEN UPPER(vo.option_name) = 'BLANK VOTE'
+                            THEN 'Voto en blanco'
+                        WHEN UPPER(vo.option_name) = 'YES'
+                            THEN 'Sí'
+                        WHEN UPPER(vo.option_name) = 'NO'
+                            THEN 'No'
+                        ELSE vo.option_name
+                    END AS target_label
+                FROM voting_option vo
+                JOIN election_process ep
+                    ON ep.election_process_id = vo.election_process_id
+                WHERE ep.process_code = :process_code
+                  AND vo.status = 'ACTIVE'
+                ORDER BY vo.display_order, vo.option_name
+            """, process_code=selected_process)
+
+            alternatives.extend(fetch_all_dict(cur))
+
+    return render_template(
+        "cast_vote.html",
+        processes=processes,
+        selected_process=selected_process,
+        alternatives=alternatives,
+    )
+
+
+@app.route("/vote", methods=["GET", "POST"])
+def public_vote():
+    step = "identify"
+    voter_identifier = ""
+    allowed_processes = []
+    selected_process = None
+    process_info = None
+    alternatives = []
+    vote_receipt = None
+
+    with get_connection() as conn:
+        cur = conn.cursor()
+
+        if request.method == "GET":
+            return render_template(
+                "public_vote.html",
+                step=step,
+                voter_identifier=voter_identifier,
+                allowed_processes=allowed_processes,
+                selected_process=selected_process,
+                process_info=process_info,
+                alternatives=alternatives,
+                vote_receipt=vote_receipt,
+            )
+
+        action = request.form.get("action")
+        voter_identifier = (request.form.get("voter_identifier") or "").strip()
+
+        if not voter_identifier:
+            flash("Ingrese su DNI, código de estudiante, empleado o miembro registrado en el padrón.", "error")
+            return redirect(url_for("public_vote"))
+
+        if action == "identify":
+            allowed_processes = get_public_allowed_processes(cur, voter_identifier)
+
+            if not allowed_processes:
+                flash("No estás habilitado para ningún proceso electoral activo.", "error")
+                return redirect(url_for("public_vote"))
+
+            if len(allowed_processes) == 1:
+                selected_process = allowed_processes[0]["process_code"]
+
+                process_info = get_public_voter_for_process(
+                    cur,
+                    voter_identifier,
+                    selected_process
+                )
+
+                alternatives = get_public_alternatives_for_process(
+                    cur,
+                    selected_process
+                )
+
+                if not alternatives:
+                    flash("El proceso electoral no tiene alternativas activas configuradas.", "error")
+                    return redirect(url_for("public_vote"))
+
+                return render_template(
+                    "public_vote.html",
+                    step="ballot",
+                    voter_identifier=voter_identifier,
+                    allowed_processes=allowed_processes,
+                    selected_process=selected_process,
+                    process_info=process_info,
+                    alternatives=alternatives,
+                    vote_receipt=vote_receipt,
+                )
+
+            return render_template(
+                "public_vote.html",
+                step="select_process",
+                voter_identifier=voter_identifier,
+                allowed_processes=allowed_processes,
+                selected_process=selected_process,
+                process_info=process_info,
+                alternatives=alternatives,
+                vote_receipt=vote_receipt,
+            )
+
+        if action == "select_process":
+            selected_process = request.form.get("process_code")
+
+            if not selected_process:
+                flash("Debe seleccionar un proceso electoral.", "error")
+                return redirect(url_for("public_vote"))
+
+            process_info = get_public_voter_for_process(
+                cur,
+                voter_identifier,
+                selected_process
+            )
+
+            if process_info is None:
+                flash("No estás habilitado para participar en ese proceso electoral.", "error")
+                return redirect(url_for("public_vote"))
+
+            alternatives = get_public_alternatives_for_process(
+                cur,
+                selected_process
+            )
+
+            if not alternatives:
+                flash("El proceso electoral no tiene alternativas activas configuradas.", "error")
+                return redirect(url_for("public_vote"))
+
+            return render_template(
+                "public_vote.html",
+                step="ballot",
+                voter_identifier=voter_identifier,
+                allowed_processes=allowed_processes,
+                selected_process=selected_process,
+                process_info=process_info,
+                alternatives=alternatives,
+                vote_receipt=vote_receipt,
+            )
+
+        if action == "cast_vote":
+            selected_process = request.form.get("process_code")
+            selected_alternative = request.form.get("selected_alternative")
+
+            if not selected_process:
+                flash("Debe seleccionar un proceso electoral.", "error")
+                return redirect(url_for("public_vote"))
+
+            process_info = get_public_voter_for_process(
+                cur,
+                voter_identifier,
+                selected_process
+            )
+
+            if process_info is None:
+                flash("No estás habilitado para participar en ese proceso electoral.", "error")
+                return redirect(url_for("public_vote"))
+
+            if process_info["vote_status"] == "VOTED":
+                flash("Su participación ya figura como registrada. Puede confirmarlo en Verificar participación.", "error")
+                return redirect(url_for("verify_participation"))
+
+            if not selected_alternative:
+                alternatives = get_public_alternatives_for_process(
+                    cur,
+                    selected_process
+                )
+
+                flash("Debe elegir una alternativa antes de registrar su voto.", "error")
+
+                return render_template(
+                    "public_vote.html",
+                    step="ballot",
+                    voter_identifier=voter_identifier,
+                    allowed_processes=allowed_processes,
+                    selected_process=selected_process,
+                    process_info=process_info,
+                    alternatives=alternatives,
+                    vote_receipt=vote_receipt,
+                )
+
+            try:
+                alternative_type, alternative_code = selected_alternative.split("|", 1)
+            except ValueError:
+                flash("La alternativa seleccionada no es válida.", "error")
+                return redirect(url_for("public_vote"))
+
+            candidate_code = None
+            option_code = None
+
+            if alternative_type == "CANDIDATE":
+                candidate_code = alternative_code
+            elif alternative_type == "OPTION":
+                option_code = alternative_code
+            else:
+                flash("La alternativa seleccionada no es válida.", "error")
+                return redirect(url_for("public_vote"))
+
+            try:
+                cur.execute("""
+                    BEGIN
+                        pkg_vote_processing.cast_electronic_vote(
+                            p_process_code   => :process_code,
+                            p_voter_code     => :voter_code,
+                            p_candidate_code => :candidate_code,
+                            p_option_code    => :option_code
+                        );
+                    END;
+                """, {
+                    "process_code": selected_process,
+                    "voter_code": process_info["voter_code"],
+                    "candidate_code": candidate_code,
+                    "option_code": option_code,
+                })
+
+                conn.commit()
+
+                cur.execute("""
+                    SELECT
+                        ev.vote_receipt_code,
+                        ev.vote_timestamp
+                    FROM electronic_vote ev
+                    JOIN election_process ep
+                        ON ep.election_process_id = ev.election_process_id
+                    JOIN voter v
+                        ON v.voter_id = ev.voter_id
+                    WHERE ep.process_code = :process_code
+                      AND v.voter_code = :voter_code
+                    ORDER BY ev.electronic_vote_id DESC
+                    FETCH FIRST 1 ROWS ONLY
+                """, {
+                    "process_code": selected_process,
+                    "voter_code": process_info["voter_code"],
+                })
+
+                receipt_row = cur.fetchone()
+
+                if receipt_row:
+                    vote_receipt = {
+                        "receipt_code": receipt_row[0],
+                        "vote_timestamp": receipt_row[1],
+                        "voter_full_name": process_info["full_name"],
+                        "process_name": process_info["process_name"],
+                    }
+
+                flash("Su voto fue registrado correctamente.", "success")
+
+                return render_template(
+                    "public_vote.html",
+                    step="success",
+                    voter_identifier=voter_identifier,
+                    allowed_processes=allowed_processes,
+                    selected_process=selected_process,
+                    process_info=process_info,
+                    alternatives=[],
+                    vote_receipt=vote_receipt,
+                )
+
+            except oracledb.DatabaseError as exc:
+                conn.rollback()
+                flash(get_friendly_vote_error(exc), "error")
+                return redirect(url_for("public_vote"))
+
+        flash("Acción no válida.", "error")
+        return redirect(url_for("public_vote"))
+
+
+@app.route("/results")
+def results():
+    selected_process = request.args.get("process_code")
+    results_data = []
+    process_summary = None
+
+    with get_connection() as conn:
+        cur = conn.cursor()
+
+        cur.execute("""
+            SELECT
+                ep.process_code,
+                ep.process_name,
+                COUNT(ev.electronic_vote_id) AS total_votes
+            FROM election_process ep
+            LEFT JOIN electronic_vote ev
+                ON ev.election_process_id = ep.election_process_id
+            GROUP BY
+                ep.process_code,
+                ep.process_name,
+                ep.election_process_id
+            ORDER BY ep.election_process_id DESC
+        """)
+
+        processes = fetch_all_dict(cur)
+
+        if selected_process:
+            cur.execute("""
+                SELECT
+                    ep.process_name,
+                    COUNT(DISTINCT v.voter_id) AS total_registered_voters,
+                    COUNT(DISTINCT ev.electronic_vote_id) AS total_votes_cast
+                FROM election_process ep
+                LEFT JOIN voter_roll vr
+                    ON vr.election_process_id = ep.election_process_id
+                LEFT JOIN voter v
+                    ON v.voter_roll_id = vr.voter_roll_id
+                LEFT JOIN electronic_vote ev
+                    ON ev.election_process_id = ep.election_process_id
+                WHERE ep.process_code = :process_code
+                GROUP BY ep.process_name
+            """, process_code=selected_process)
+
+            row = cur.fetchone()
+
+            if row:
+                process_summary = {
+                    "process_name": row[0],
+                    "total_registered_voters": row[1],
+                    "total_votes_cast": row[2],
+                }
+
+            cur.execute("""
+                SELECT
+                    NVL(c.candidate_name, vo.option_name) AS alternative_name,
+                    er.total_votes,
+                    er.vote_percentage,
+                    er.result_rank,
+                    er.is_winner
+                FROM election_result er
+                JOIN election_process ep
+                    ON ep.election_process_id = er.election_process_id
+                LEFT JOIN candidate c
+                    ON c.candidate_id = er.candidate_id
+                LEFT JOIN voting_option vo
+                    ON vo.voting_option_id = er.voting_option_id
+                WHERE ep.process_code = :process_code
+                ORDER BY
+                    er.result_rank,
+                    alternative_name
+            """, process_code=selected_process)
+
+            results_data = fetch_all_dict(cur)
+
+    return render_template(
+        "results.html",
+        processes=processes,
+        selected_process=selected_process,
+        process_summary=process_summary,
+        results=results_data,
+    )
+
+
+@app.route("/audit")
+@admin_required
+def audit():
+    with get_connection() as conn:
+        cur = conn.cursor()
+
+        cur.execute("""
+            SELECT
+                audit_record_id,
+                affected_table_name,
+                affected_record_id,
+                operation_type,
+                operation_timestamp,
+                old_value,
+                new_value
+            FROM audit_record
+            ORDER BY audit_record_id DESC
+            FETCH FIRST 20 ROWS ONLY
+        """)
+
+        rows = fetch_all_dict(cur)
+
+    return render_template("audit.html", audit_rows=rows)
+
+
 @app.route("/admin/consolidate-results", methods=["GET", "POST"])
 @admin_required
 def consolidate_results():
@@ -1546,7 +1689,7 @@ def consolidate_results():
 
                 conn.commit()
                 flash("Resultados consolidados correctamente.", "success")
-                return redirect(url_for("results"))
+                return redirect(url_for("consolidate_results"))
 
             except oracledb.DatabaseError as exc:
                 conn.rollback()
@@ -1575,6 +1718,7 @@ def consolidate_results():
         processes=processes,
     )
 
+
 @app.route("/verificar", methods=["GET", "POST"])
 def verify_participation():
     verification_result = None
@@ -1587,6 +1731,7 @@ def verify_participation():
             FROM election_process
             ORDER BY election_process_id DESC
         """)
+
         processes = fetch_all_dict(cur)
 
         if request.method == "POST":
@@ -1671,6 +1816,7 @@ def verify_participation():
         verification_result=verification_result,
     )
 
+
 @app.route("/admin/voter-roll")
 @admin_required
 def view_voter_roll():
@@ -1740,6 +1886,7 @@ def view_voter_roll():
         voters=voters,
     )
 
+
 @app.route("/admin/upload-voter-roll", methods=["GET", "POST"])
 @admin_required
 def upload_voter_roll():
@@ -1758,6 +1905,7 @@ def upload_voter_roll():
                 ON vr.election_process_id = ep.election_process_id
             ORDER BY ep.election_process_id DESC
         """)
+
         processes = fetch_all_dict(cur)
 
         if request.method == "POST":
@@ -1917,6 +2065,7 @@ def upload_voter_roll():
         upload_summary=upload_summary,
     )
 
+
 @app.route("/admin/process-detail")
 @admin_required
 def process_detail():
@@ -1934,6 +2083,7 @@ def process_detail():
             FROM election_process
             ORDER BY election_process_id DESC
         """)
+
         processes = fetch_all_dict(cur)
 
         if selected_process:
@@ -2051,6 +2201,7 @@ def process_detail():
         process_detail=process_detail_data,
         process_stats=process_stats,
     )
+
 
 if __name__ == "__main__":
     app.run(debug=True)
