@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Detalle del proceso electoral</h1>
+
+<form method="get">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}"
+            {% if selected_process == p.process_code %}selected{% endif %}>
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Ver detalle</button>
+</form>
+
+{% if selected_process %}
+
+    {% if process_detail %}
+    <div class="card">
+        <h2>{{ process_detail.process_name }}</h2>
+
+        <p>
+            <strong>Código del proceso:</strong>
+            {{ process_detail.process_code }}
+        </p>
+
+        <p>
+            <strong>Estado:</strong>
+            {{ process_detail.status }}
+        </p>
+
+        <p>
+            <strong>Inicio:</strong>
+            {{ process_detail.start_timestamp }}
+        </p>
+
+        <p>
+            <strong>Fin:</strong>
+            {{ process_detail.end_timestamp }}
+        </p>
+
+        {% if process_detail.social_impact_statement %}
+        <p>
+            <strong>Impacto social:</strong>
+            {{ process_detail.social_impact_statement }}
+        </p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Cliente / organización solicitante</h2>
+
+        <p>
+            <strong>Razón social o nombre:</strong>
+            {{ process_detail.legal_name }}
+        </p>
+
+        <p>
+            <strong>Nombre comercial:</strong>
+            {{ process_detail.trade_name }}
+        </p>
+
+        <p>
+            <strong>Identificador:</strong>
+            {{ process_detail.tax_identifier }}
+        </p>
+
+        <p>
+            <strong>Tipo de organización:</strong>
+            {{ process_detail.organization_type }}
+        </p>
+    </div>
+
+    <div class="card">
+        <h2>Tipo de elección</h2>
+
+        <p>
+            <strong>Tipo:</strong>
+            {{ process_detail.type_name }}
+        </p>
+
+        <p>
+            <strong>Modalidad:</strong>
+            {{ process_detail.voting_modality }}
+        </p>
+
+        <p>
+            <strong>Máximo de selecciones por voto:</strong>
+            {{ process_detail.max_choices_per_vote }}
+        </p>
+
+        <p>
+            <strong>Permite voto en blanco:</strong>
+            {% if process_detail.allow_blank_vote == 'Y' %}
+                Sí
+            {% else %}
+                No
+            {% endif %}
+        </p>
+    </div>
+
+    {% if process_stats %}
+    <div class="card">
+        <h2>Resumen operativo</h2>
+
+        <p>
+            <strong>Votantes registrados en padrón:</strong>
+            {{ process_stats.total_voters }}
+        </p>
+
+        <p>
+            <strong>Votantes autorizados:</strong>
+            {{ process_stats.authorized_voters }}
+        </p>
+
+        <p>
+            <strong>Votantes pendientes:</strong>
+            {{ process_stats.pending_voters }}
+        </p>
+
+        <p>
+            <strong>Votantes con participación registrada:</strong>
+            {{ process_stats.voted_voters }}
+        </p>
+
+        <p>
+            <strong>Votos emitidos:</strong>
+            {{ process_stats.total_votes }}
+        </p>
+
+        {% if process_stats.total_voters and process_stats.total_voters > 0 %}
+        <p>
+            <strong>Porcentaje de participación:</strong>
+            {{ "%.2f"|format((process_stats.total_votes / process_stats.total_voters) * 100) }}%
+        </p>
+        {% endif %}
+
+        <p>
+            <strong>Candidatos registrados:</strong>
+            {{ process_stats.total_candidates }}
+        </p>
+
+        <p>
+            <strong>Opciones registradas:</strong>
+            {{ process_stats.total_options }}
+        </p>
+
+        <p>
+            <strong>Resultados consolidados:</strong>
+            {% if process_stats.total_results > 0 %}
+                Sí
+            {% else %}
+                No
+            {% endif %}
+        </p>
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="card">
+        <p>
+            No se encontró información para el proceso seleccionado.
+        </p>
+    </div>
+    {% endif %}
+
+{% else %}
+<div class="card">
+    <p>
+        Seleccione un proceso electoral para consultar su detalle administrativo.
+    </p>
+</div>
+{% endif %}
+
+{% endblock %}

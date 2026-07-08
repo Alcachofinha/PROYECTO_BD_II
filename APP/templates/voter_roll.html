@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Ver padrón electoral</h1>
+
+<form method="get">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}"
+            {% if selected_process == p.process_code %}selected{% endif %}>
+            {{ p.process_name }} - {{ p.total_voters }} votantes
+        </option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Ver padrón</button>
+</form>
+
+{% if selected_process %}
+    <h2>Votantes registrados</h2>
+
+    {% if voters %}
+    <table>
+        <thead>
+            <tr>
+                <th>Nombre completo</th>
+                <th>Tipo de identificador</th>
+                <th>Identificador</th>
+                <th>Correo</th>
+                <th>Autorizado</th>
+                <th>Estado</th>
+                <th>Participación</th>
+                <th>Código interno</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in voters %}
+            <tr>
+                <td>{{ v.full_name }}</td>
+                <td>{{ v.document_type }}</td>
+                <td>{{ v.document_number }}</td>
+                <td>{{ v.email }}</td>
+                <td>
+                    {% if v.is_authorized == 'Y' %}
+                        Sí
+                    {% else %}
+                        No
+                    {% endif %}
+                </td>
+                <td>
+                    {% if v.vote_status == 'PENDING' %}
+                        Pendiente
+                    {% elif v.vote_status == 'VOTED' %}
+                        Ya votó
+                    {% else %}
+                        {{ v.vote_status }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if v.has_vote == 'Y' %}
+                        Participación registrada
+                    {% else %}
+                        Sin voto registrado
+                    {% endif %}
+                </td>
+                <td>{{ v.voter_code }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="card">
+        <p>
+            Este proceso todavía no tiene votantes registrados en su padrón.
+        </p>
+    </div>
+    {% endif %}
+{% endif %}
+{% endblock %}

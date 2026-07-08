@@ -50,11 +50,15 @@
             font-weight: bold;
         }
 
-        input, select {
+        input, select, textarea {
             width: 100%;
             padding: 8px;
             margin-top: 4px;
+            box-sizing: border-box;
         }
+
+        input[type="radio"] { width: auto; margin-right: 8px; }
+        small { color: #555555; }
 
         button {
             margin-top: 18px;
@@ -91,11 +95,17 @@
     <nav>
         <a href="{{ url_for('index') }}">Inicio</a>
         <a href="{{ url_for('processes') }}">Elecciones</a>
-        <a href="{{ url_for('register_voter') }}">Registrar votante</a>
-        <a href="{{ url_for('cast_vote') }}">Emitir voto</a>
+        <a href="{{ url_for('public_vote') }}">Votar</a>
+        <a href="{{ url_for('verify_participation') }}">Verificar participación</a>
         <a href="{{ url_for('results') }}">Resultados</a>
-        <a href="{{ url_for('audit') }}">Auditoría</a>
-        <a href="{{ url_for('admin') }}">Admin</a>
+
+        {% if session.get("is_admin") %}
+            <a href="{{ url_for('audit') }}">Auditoría</a>
+            <a href="{{ url_for('admin') }}">Admin</a>
+            <a href="{{ url_for('admin_logout') }}">Cerrar admin</a>
+        {% else %}
+            <a href="{{ url_for('admin_login') }}">Admin</a>
+        {% endif %}
     </nav>
 
     {% with messages = get_flashed_messages(with_categories=true) %}

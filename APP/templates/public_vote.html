@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Votación electrónica</h1>
+
+<div class="card">
+    <p>
+        Para emitir su voto debe encontrarse previamente registrado en el padrón electoral del proceso.
+    </p>
+
+    <p>
+        Use el identificador asignado por la organización: DNI, código de estudiante,
+        código de empleado o número de miembro.
+    </p>
+
+    <p>
+        <em>
+            El sistema solo registrará una participación por votante y no mostrará públicamente
+            la alternativa seleccionada.
+        </em>
+    </p>
+</div>
+
+<form method="get">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}"
+            {% if selected_process == p.process_code %}selected{% endif %}>
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Continuar</button>
+</form>
+
+{% if process_info %}
+<div class="card">
+    <h2>{{ process_info.process_name }}</h2>
+
+    <p>
+        <strong>Estado del proceso:</strong>
+        {{ process_info.status }}
+    </p>
+
+    <p>
+        <strong>Inicio:</strong>
+        {{ process_info.start_timestamp }}
+    </p>
+
+    <p>
+        <strong>Fin:</strong>
+        {{ process_info.end_timestamp }}
+    </p>
+
+    {% if process_info.social_impact_statement %}
+    <p>
+        <strong>Impacto social:</strong>
+        {{ process_info.social_impact_statement }}
+    </p>
+    {% endif %}
+</div>
+
+{% if alternatives %}
+<form method="post">
+    <input type="hidden" name="process_code" value="{{ selected_process }}">
+
+    <label>DNI, código de estudiante, empleado o miembro</label>
+    <input
+        type="text"
+        name="voter_identifier"
+        placeholder="Ingrese su identificador registrado en el padrón"
+        required
+    >
+
+    <label>Elija una alternativa</label>
+
+    <div class="card">
+        {% for a in alternatives %}
+        <p>
+            <label style="font-weight: normal;">
+                <input
+                    type="radio"
+                    name="selected_alternative"
+                    value="{{ a.alternative_type }}|{{ a.alternative_code }}"
+                    required
+                    style="width: auto;"
+                >
+                {{ a.alternative_name }}
+
+                {% if a.alternative_type == 'CANDIDATE' %}
+                    <small>(Candidato)</small>
+                {% else %}
+                    <small>(Opción)</small>
+                {% endif %}
+            </label>
+        </p>
+        {% endfor %}
+    </div>
+
+    <p>
+        <em>
+            Revise su selección antes de continuar. Después de registrar el voto,
+            no podrá votar nuevamente en este proceso.
+        </em>
+    </p>
+
+    <button type="submit">Registrar mi voto</button>
+</form>
+{% else %}
+<div class="card">
+    <h2>Sin alternativas registradas</h2>
+    <p>
+        Este proceso electoral todavía no tiene candidatos u opciones disponibles para votar.
+        Consulte con el administrador electoral.
+    </p>
+</div>
+{% endif %}
+{% endif %}
+
+{% if vote_receipt %}
+<div class="card">
+    <h2>Constancia de participación</h2>
+
+    <p>
+        <strong>Votante:</strong>
+        {{ vote_receipt.voter_full_name }}
+    </p>
+
+    <p>
+        <strong>Código de constancia:</strong>
+        {{ vote_receipt.receipt_code }}
+    </p>
+
+    <p>
+        <strong>Fecha y hora de registro:</strong>
+        {{ vote_receipt.vote_timestamp }}
+    </p>
+
+    <p>
+        <em>
+            Esta constancia confirma que su participación fue registrada.
+            No revela la alternativa seleccionada.
+        </em>
+    </p>
+</div>
+{% endif %}
+
+{% endblock %}

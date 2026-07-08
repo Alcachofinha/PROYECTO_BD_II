@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Cargar padrón desde CSV</h1>
+
+<div class="card">
+    <p>
+        Esta opción permite registrar varios votantes en el padrón electoral de un proceso.
+        Cada votante quedará autorizado para votar y con estado pendiente.
+    </p>
+
+    <p>
+        El archivo debe tener esta cabecera:
+    </p>
+
+    <pre>document_type,document_number,full_name,email</pre>
+
+    <p>
+        Ejemplo:
+    </p>
+
+    <pre>DNI,76543210,Ana Torres,ana@test.com
+DNI,76543211,Luis Ramos,luis@test.com
+STUDENT_CODE,20240001,Carmen Silva,carmen@test.com</pre>
+</div>
+
+<form method="post" enctype="multipart/form-data">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}">
+            {{ p.process_name }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <label>Archivo CSV</label>
+    <input type="file" name="csv_file" accept=".csv" required>
+
+    <button type="submit">Cargar padrón</button>
+</form>
+
+{% if upload_summary %}
+<div class="card">
+    <h2>Resumen de carga</h2>
+
+    <p>
+        <strong>Votantes insertados:</strong>
+        {{ upload_summary.inserted_count }}
+    </p>
+
+    <p>
+        <strong>Duplicados omitidos:</strong>
+        {{ upload_summary.duplicate_count }}
+    </p>
+
+    <p>
+        <strong>Filas con error:</strong>
+        {{ upload_summary.error_count }}
+    </p>
+
+    {% if upload_summary.errors %}
+    <h3>Detalle de errores</h3>
+    <ul>
+        {% for error in upload_summary.errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

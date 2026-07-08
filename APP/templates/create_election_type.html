@@ -40,6 +40,12 @@
     </select>
     {% endif %}
 
+    <label>Permite voto en blanco</label>
+    <select name="allow_blank_vote" required>
+        <option value="Y">Sí</option>
+        <option value="N" selected>No</option>
+    </select>
+
     <label>Cantidad máxima de alternativas por voto</label>
     <input
         type="number"
@@ -66,6 +72,7 @@
         <tr>
             <th>Tipo de elección</th>
             <th>Modalidad</th>
+            <th>Voto en blanco</th>
             <th>Máximo de alternativas por voto</th>
             <th>Activo</th>
         </tr>
@@ -85,6 +92,13 @@
                     Referéndum / consulta
                 {% else %}
                     {{ t.voting_modality }}
+                {% endif %}
+            </td>
+            <td>
+                {% if t.allow_blank_vote == 'Y' %}
+                    Sí
+                {% else %}
+                    No
                 {% endif %}
             </td>
             <td>{{ t.max_choices_per_vote }}</td>

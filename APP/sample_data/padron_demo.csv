@@ -1,0 +1,9 @@
+document_type,document_number,full_name,email
+DNI,90000001,Prueba Uno,prueba1@test.com
+DNI,90000002,Prueba Dos,prueba2@test.com
+DNI,90000003,Prueba Tres,prueba3@test.com
+DNI,90000004,Prueba Cuatro,prueba4@test.com
+STUDENT_CODE,EST0001,Alumno Demo Uno,alumno1@test.com
+STUDENT_CODE,EST0002,Alumno Demo Dos,alumno2@test.com
+EMPLOYEE_CODE,EMP0001,Empleado Demo Uno,empleado1@test.com
+EMPLOYEE_CODE,EMP0002,Empleado Demo Dos,empleado2@test.com

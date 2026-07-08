@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Registrar votante</h1>
+<h1>Agregar votante al padrón</h1>
 
 <form method="post">
     <label>Proceso electoral</label>
@@ -13,21 +13,46 @@
         {% endfor %}
     </select>
 
-    <label>Código de votante</label>
-    <input type="text" name="voter_code" placeholder="Ejemplo: VOT-DEMO-201" required>
+    <label>Tipo de identificador</label>
+    <select name="document_type" required>
+        <option value="DNI">DNI</option>
+        <option value="STUDENT_CODE">Código de estudiante</option>
+        <option value="EMPLOYEE_CODE">Código de empleado</option>
+        <option value="MEMBER_CODE">Código de socio / miembro</option>
+        <option value="OTHER">Otro identificador</option>
+    </select>
 
-    <label>Tipo de documento</label>
-    <input type="text" name="document_type" value="DNI" required>
-
-    <label>Número de documento</label>
-    <input type="text" name="document_number" placeholder="Ejemplo: 900000201" required>
+    <label>Identificador único del votante</label>
+    <input
+        type="text"
+        name="document_number"
+        placeholder="Ejemplo: 76543210, EST2026001, EMP001"
+        required
+    >
 
     <label>Nombre completo</label>
-    <input type="text" name="full_name" placeholder="Ejemplo: Demo App Voter" required>
+    <input
+        type="text"
+        name="full_name"
+        placeholder="Ejemplo: Pedro Ramos Torres"
+        required
+    >
 
     <label>Correo</label>
-    <input type="email" name="email" placeholder="Ejemplo: demo@app.test">
+    <input
+        type="email"
+        name="email"
+        placeholder="Ejemplo: votante@correo.com"
+    >
 
-    <button type="submit">Registrar votante</button>
+    <p>
+        <em>
+            El sistema generará automáticamente un código interno de votante.
+            El votante usará su DNI, código de estudiante, código de empleado
+            u otro identificador registrado para emitir su voto.
+        </em>
+    </p>
+
+    <button type="submit">Agregar al padrón</button>
 </form>
 {% endblock %}

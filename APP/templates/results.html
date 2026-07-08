@@ -3,44 +3,95 @@
 {% block content %}
 <h1>Resultados electorales</h1>
 
-<table>
-    <thead>
-        <tr>
-            <th>Proceso electoral</th>
-            <th>Alternativa</th>
-            <th>Total de votos</th>
-            <th>Porcentaje</th>
-            <th>Posición</th>
-            <th>Resultado</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for r in results %}
-        <tr>
-            <td>{{ r.process_name }}</td>
-            <td>
-                {% if r.alternative_name == 'Blank Vote' %}
-                    Voto en blanco
-                {% elif r.alternative_name == 'Yes' %}
-                    Sí
-                {% elif r.alternative_name == 'No' %}
-                    No
-                {% else %}
-                    {{ r.alternative_name }}
-                {% endif %}
-            </td>
-            <td>{{ r.total_votes }}</td>
-            <td>{{ r.vote_percentage }}%</td>
-            <td>{{ r.result_rank }}</td>
-            <td>
-                {% if r.is_winner == 'Y' %}
-                    Ganador
-                {% else %}
-                    -
-                {% endif %}
-            </td>
-        </tr>
+<form method="get">
+    <label>Proceso electoral</label>
+    <select name="process_code" required>
+        <option value="">Seleccione un proceso</option>
+        {% for p in processes %}
+        <option value="{{ p.process_code }}"
+            {% if selected_process == p.process_code %}selected{% endif %}>
+            {{ p.process_name }} - {{ p.total_votes }} votos emitidos
+        </option>
         {% endfor %}
-    </tbody>
-</table>
+    </select>
+
+    <button type="submit">Ver resultados</button>
+</form>
+
+{% if selected_process %}
+
+    {% if process_summary %}
+    <div class="card">
+        <h2>{{ process_summary.process_name }}</h2>
+
+        <p>
+            <strong>Votantes registrados en padrón:</strong>
+            {{ process_summary.total_registered_voters }}
+        </p>
+
+        <p>
+            <strong>Votos emitidos:</strong>
+            {{ process_summary.total_votes_cast }}
+        </p>
+
+        {% if process_summary.total_registered_voters and process_summary.total_registered_voters > 0 %}
+        <p>
+            <strong>Participación:</strong>
+            {{ "%.2f"|format((process_summary.total_votes_cast / process_summary.total_registered_voters) * 100) }}%
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if results %}
+    <table>
+        <thead>
+            <tr>
+                <th>Posición</th>
+                <th>Alternativa</th>
+                <th>Total de votos</th>
+                <th>Porcentaje</th>
+                <th>Resultado</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in results %}
+            <tr>
+                <td>{{ r.result_rank }}</td>
+                <td>{{ r.alternative_name }}</td>
+                <td>{{ r.total_votes }}</td>
+                <td>{{ "%.2f"|format(r.vote_percentage) }}%</td>
+                <td>
+                    {% if r.is_winner == 'Y' %}
+                        Ganador
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="card">
+        <h2>Resultados no consolidados</h2>
+        <p>
+            Este proceso tiene votos registrados o está disponible para consulta,
+            pero los resultados todavía no han sido consolidados por el administrador.
+        </p>
+        <p>
+            El administrador debe ingresar a:
+            <strong>Admin → Consolidar resultados</strong>.
+        </p>
+    </div>
+    {% endif %}
+
+{% else %}
+<div class="card">
+    <p>
+        Seleccione un proceso electoral para consultar sus resultados.
+    </p>
+</div>
+{% endif %}
+
 {% endblock %}

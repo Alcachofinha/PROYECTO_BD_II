@@ -1,57 +1,95 @@
-# Credentials
+# =========================
+# Credentials / environment
+# =========================
 .env
 .env.local
 *.env
+APP/.env
 
-# Keep environment example
+# Keep environment examples
 !.env.example
+!APP/.env.example
 
-# Oracle Data Pump dump files
+
+# =========================
+# Oracle Data Pump
+# =========================
+# Dump files must not be uploaded
 *.dmp
+EXPORT/*.dmp
 
-# Logs
+# Logs are ignored by default, except EXPORT logs used as evidence
+*.log
+!EXPORT/*.log
+
+
+# =========================
+# Temporary / backup files
+# =========================
 *.tmp
 *.bak
+*.log~
+*.sql~
 
+
+# =========================
 # Python virtual environments
+# =========================
 .venv/
 venv/
 env/
+APP/.venv/
 
+
+# =========================
 # Python cache
+# =========================
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 
-# Flask files
+
+# =========================
+# Flask / local database files
+# =========================
 instance/
 *.sqlite
 *.db
 
-# Node / frontend dependencies, por si luego agregamos algo web
+
+# =========================
+# Node / frontend dependencies
+# =========================
 node_modules/
 dist/
 build/
 
+
+# =========================
 # Operating system files
+# =========================
 .DS_Store
 Thumbs.db
 
+
+# =========================
 # IDE / editor files
+# =========================
 .vscode/
 .idea/
 
-# SQL Developer temporary files
-*.log~
-*.sql~
-
+# =========================
 # Compressed files
+# =========================
 *.zip
 *.rar
 *.7z
 
-# Large local exports or backups
+
+# =========================
+# Local backup folders
+# =========================
 BACKUP/
 backup/
 exports/

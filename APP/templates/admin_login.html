@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Acceso de administrador</h1>
+
+<form method="post">
+    <label>Clave de administrador</label>
+    <input
+        type="password"
+        name="password"
+        placeholder="Ingrese la clave de administración"
+        required
+    >
+
+    <button type="submit">Ingresar</button>
+</form>
+
+<p>
+    <em>
+        Esta sección está reservada para configurar clientes, tipos de elección,
+        procesos electorales, candidatos, opciones y auditoría.
+    </em>
+</p>
+{% endblock %}

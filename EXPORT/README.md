@@ -1,17 +1,17 @@
-# Exportación de Base de Datos
+# Exportación y Restauración de Base de Datos
 
-Esta carpeta contiene la evidencia de exportación y restauración del esquema `BD_VOTING` usando Oracle Data Pump.
+Esta carpeta contiene la documentación y evidencia del proceso de exportación y restauración del esquema `BD_VOTING` usando Oracle Data Pump.
+
+El archivo `.dmp` no se incluye en el repositorio por seguridad y peso, pero puede generarse localmente siguiendo los comandos documentados.
 
 ---
 
-## Archivos
+## Archivos incluidos
 
 ```text
-bd_voting_export.dmp
 bd_voting_export.log
 bd_voting_restored.log
-```
-
+README.md
 ---
 
 ## Descripción
