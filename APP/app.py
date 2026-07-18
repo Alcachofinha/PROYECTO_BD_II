@@ -289,14 +289,7 @@ def get_public_allowed_processes(cur, voter_identifier):
             ON ep.election_process_id = vr.election_process_id
         WHERE UPPER(v.document_number) = UPPER(:voter_identifier)
           AND v.is_authorized = 'Y'
-          AND ep.status IN (
-              'OPEN',
-              'ACTIVE',
-              'RUNNING',
-              'IN_PROGRESS',
-              'SCHEDULED',
-              'CONFIGURED'
-          )
+          AND ep.status = 'ACTIVE'
         ORDER BY ep.election_process_id DESC
     """, voter_identifier=voter_identifier)
 
@@ -323,14 +316,7 @@ def get_public_voter_for_process(cur, voter_identifier, process_code):
         WHERE UPPER(v.document_number) = UPPER(:voter_identifier)
           AND ep.process_code = :process_code
           AND v.is_authorized = 'Y'
-          AND ep.status IN (
-              'OPEN',
-              'ACTIVE',
-              'RUNNING',
-              'IN_PROGRESS',
-              'SCHEDULED',
-              'CONFIGURED'
-          )
+          AND ep.status = 'ACTIVE'
     """, {
         "voter_identifier": voter_identifier,
         "process_code": process_code,
@@ -1916,7 +1902,7 @@ def upload_voter_roll():
                 flash("Debe seleccionar un proceso electoral.", "error")
                 return redirect(url_for("upload_voter_roll"))
 
-            if not csv_file or csv_file.filename == "":
+            if not csv_file or not csv_file.filename:
                 flash("Debe seleccionar un archivo CSV.", "error")
                 return redirect(url_for("upload_voter_roll"))
 
